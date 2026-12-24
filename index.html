@@ -37,12 +37,14 @@
   #view { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; background: #000; }
 
   /* Beauty */
-  #beautyBtn { position: fixed; z-index: 6; right: max(14px, var(--safe-r)); bottom: calc(var(--safe-b) + 122px);
+  #beautyBtn { right: max(14px, var(--safe-r)); }
+  #topBtn { left: max(14px, var(--safe-l)); }
+  .pill { position: fixed; z-index: 6; bottom: calc(var(--safe-b) + 122px);
     display: flex; align-items: center; gap: 6px; padding: 8px 14px 8px 10px; border-radius: 999px;
     background: rgba(0,0,0,.45); border: 1px solid var(--line); font-size: 14px; font-weight: 600; }
-  #beautyBtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .pill svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   #beautyBtn[aria-pressed="true"] { color: var(--accent); border-color: rgba(255,204,51,.5); }
-  #beautyBtn:disabled { opacity: .4; }
+  .pill:disabled { opacity: .4; }
   .sheet.see-through { background: transparent; }
   .sheet.see-through .card { max-height: none; }
   #camMsg { position: fixed; inset: 0; display: grid; place-items: center; padding: 45vh 32px 140px; text-align: center;
@@ -106,7 +108,8 @@
   #recBtn:disabled { opacity: .4; }
 
   /* Countdown */
-  #count { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; font-size: 140px; font-weight: 800;
+  #count::after { content: attr(data-note); font-size: 17px; font-weight: 600; }
+  #count { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; align-content: center; line-height: 1.2; font-size: 140px; font-weight: 800;
     color: #fff; text-shadow: 0 4px 30px rgba(0,0,0,.6); pointer-events: none; }
 
   /* Sheets */
@@ -135,6 +138,8 @@
   .actions button, .actions a { padding: 14px; border-radius: 12px; text-align: center; font-weight: 700; text-decoration: none; }
   .primary { background: var(--accent); color: #111; }
   .ghost { border: 1px solid var(--line); color: var(--fg); }
+  .actions .danger { background: var(--rec); border-color: var(--rec); color: #fff; }
+  .note { margin: 0; padding: 10px 14px; border-radius: 12px; background: rgba(255,204,51,.14); color: var(--accent); font-size: 14px; line-height: 1.6; }
   #toast { position: fixed; left: 50%; top: calc(var(--safe-t) + 50%); transform: translate(-50%,-50%); z-index: 40;
     background: rgba(0,0,0,.8); padding: 10px 16px; border-radius: 10px; font-size: 14px; }
   @media (prefers-reduced-motion: reduce) { #recBtn i { transition: none; } }
@@ -160,7 +165,12 @@
 
 <div id="recTime" hidden>00:00</div>
 
-<button id="beautyBtn" aria-pressed="false" hidden>
+<button class="pill" id="topBtn" hidden>
+  <svg viewBox="0 0 24 24"><path d="M5 4h14M12 20V9M7 13l5-5 5 5"/></svg>
+  <span>回到開頭</span>
+</button>
+
+<button class="pill" id="beautyBtn" aria-pressed="false" hidden>
   <svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9l-4.7 1.8L12 15.5l-1.8-4.7L5.5 9l4.7-1.3z"/><path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/></svg>
   <span id="beautyLabel">美肌</span>
 </button>
@@ -210,6 +220,8 @@
     </div>
     <p class="hint">
       點字幕可以暫停或繼續，用手指上下滑可以倒回或往前。<br>
+      錄影會從字幕目前的位置開始，可以一段一段錄。想從頭錄，先按「回到開頭」。<br>
+      錄到一半離開畫面或有來電，會自動停止並保留已錄的部分。<br>
       按住字幕框上方的「移動」拖曳可以換位置，拖曳右下角可以調整大小。<br>
       藍牙遙控器或鍵盤：空白鍵／Enter 暫停或繼續，↑↓ 加減速，←→ 倒回或往前一點，R 開始或停止錄影。<br>
       字幕只會顯示在螢幕上，不會錄進影片裡。講稿只存在這支手機的瀏覽器裡。<br>
@@ -234,7 +246,8 @@
 <!-- Result sheet -->
 <div class="sheet" id="result" hidden>
   <div class="card">
-    <div class="head"><h2>錄好了</h2><span id="resultInfo" class="hint"></span></div>
+    <div class="head"><h2 id="resultTitle">錄好了</h2><span id="resultInfo" class="hint"></span></div>
+    <p class="note" id="resultNote" hidden></p>
     <video id="playback" playsinline controls></video>
     <div class="actions">
       <button class="primary" id="saveBtn">儲存影片</button>
@@ -250,7 +263,7 @@
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/build/mp4-muxer.min.js"></script>
 <script>
 (() => {
-  const VERSION = 'v6（11/27 字幕框可移動）';
+  const VERSION = 'v7（12/25 錄影保護・分段錄）';
   const $ = (id) => document.getElementById(id);
   const cam = $('cam'), scroller = $('scroller'), textEl = $('text');
   const store = {
@@ -273,7 +286,8 @@
   // ---------- Prompter display ----------
   function applyStyle() {
     const r = document.documentElement.style;
-    r.setProperty('--fs', s.fs + 'px');
+    const setFs = () => r.setProperty('--fs', s.fs + 'px');
+    if (r.getPropertyValue('--fs') !== s.fs + 'px') keepPlace(setFs);
     layoutBox();
     r.setProperty('--dim', (s.dim / 100).toFixed(2));
     r.setProperty('--align', s.center ? 'center' : 'left');
@@ -285,6 +299,42 @@
     $('speedVal').textContent = s.speed;
   }
   function renderText() { textEl.textContent = s.script.trim() ? s.script : '（還沒有講稿，按左下角的鉛筆圖示貼上講稿）'; }
+
+  // ---------- Place in the script ----------
+  // scrollTop depends on font size and box width, so places are remembered as a character index.
+  const lineH = () => s.fs * 1.5;
+  function charY(i) {
+    const node = textEl.firstChild, r = document.createRange();
+    if (!node) return 0;
+    for (; i < node.length; i++) { // characters without a box (some line breaks) use the next one
+      r.setStart(node, i); r.setEnd(node, i + 1);
+      const q = r.getClientRects()[0];
+      if (q && q.height) return q.top;
+    }
+    return Infinity;
+  }
+  let place = { char: 0, top: -9 };
+  function currentChar() {
+    if (Math.abs(scroller.scrollTop - place.top) < 1) return place.char; // not moved since we put it there
+    const node = textEl.firstChild; if (!node || scroller.scrollTop < 1) return 0;
+    const goal = charY(0) + scroller.scrollTop - lineH() / 2;
+    let lo = 0, hi = node.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (charY(mid) >= goal) hi = mid; else lo = mid + 1; }
+    return lo;
+  }
+  function goToChar(i) {
+    const y = i > 0 ? charY(i) - charY(0) : 0;
+    scroller.scrollTop = y === Infinity ? scroller.scrollHeight : y;
+    place = { char: i, top: scroller.scrollTop };
+  }
+  function keepPlace(change) { const i = currentChar(); change(); goToChar(i); }
+  function pastEnd() { // the last line has scrolled past the reading line
+    const c = getComputedStyle(textEl);
+    return scroller.scrollTop > textEl.offsetHeight - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom) - lineH() / 2;
+  }
+  let starting = false;
+  function updateTopBtn() { $('topBtn').hidden = recording || starting || scroller.scrollTop < 4; }
+  scroller.addEventListener('scroll', updateTopBtn, { passive: true });
 
   // ---------- Auto scroll ----------
   // speed 1..15 → px/sec scaled by font size so "5" feels similar at any size
@@ -303,7 +353,7 @@
   requestAnimationFrame(tick);
   function setRunning(on) {
     running = on; acc = 0;
-    $('pausedTag').hidden = on || !(recording || scroller.scrollTop > 0);
+    $('pausedTag').hidden = on || starting || !(recording || scroller.scrollTop > 0);
   }
   function toggleRun() { setRunning(!running); }
   function setSpeed(v) { s.speed = Math.max(1, Math.min(15, v)); store.set('speed', s.speed); $('speed').value = s.speed; $('speedOut').textContent = s.speed; applyStyle(); }
@@ -343,9 +393,12 @@
     const h = clamp(s.ph / 100 * vh, minH, vh - i.t - i.b);
     const x = clamp(s.bx / 100 * vw, i.l, vw - i.r - w);
     const y = clamp(s.by / 100 * vh, i.t, vh - i.b - h);
+    const apply = () => {
+      Object.assign(box.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+      box.style.setProperty('--lead', Math.round((h - GRIP_H) * 0.18) + 'px');
+    };
+    Math.abs(w - geo.w) > 0.5 ? keepPlace(apply) : apply(); // a new width re-wraps the lines
     geo = { x, y, w, h };
-    Object.assign(box.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
-    box.style.setProperty('--lead', Math.round((h - GRIP_H) * 0.18) + 'px');
   }
   function syncPh() { $('ph').value = s.ph; $('phOut').textContent = Math.round(s.ph) + '%'; }
   function dragGrip(el, onMove) {
@@ -556,6 +609,192 @@ void main(){
     return { write, blob: (type) => new Blob(segs, { type }) };
   }
 
+  // ---------- Where the recording is kept while recording ----------
+  // Runs in a Worker. Every encoded chunk is appended to a journal file in the browser's private
+  // storage (OPFS) right away. Stopping turns the journal into an MP4; if the page dies mid-recording
+  // the journal is still there and the next page load does the same thing.
+  function storageWorker(lib, makeSink) {
+    importScripts(lib);
+    const HEAD = 24, INFO = 1, VMETA = 2, AMETA = 3, VIDEO = 4, AUDIO = 5;
+    const enc = new TextEncoder(), dec = new TextDecoder();
+    let dir = null, j = null, name = '', pos = 0, dead = false, lastFlush = 0, queue = Promise.resolve();
+
+    function put(type, key, ts, dur, data) {
+      const buf = new Uint8Array(HEAD + data.length), h = new DataView(buf.buffer);
+      h.setUint8(0, 0xA5); h.setUint8(1, type); h.setUint8(2, key ? 1 : 0);
+      h.setUint32(4, data.length); h.setFloat64(8, ts); h.setFloat64(16, dur);
+      buf.set(data, HEAD);
+      if (j.write(buf, { at: pos }) !== buf.length) throw new Error('disk full');
+      pos += buf.length;
+    }
+    const putJson = (type, o) => put(type, 0, 0, 0, enc.encode(JSON.stringify(o)));
+
+    async function closeJournal() { if (j) { const h = j; j = null; try { await h.flush(); } catch {} await h.close(); } }
+    async function remove(n) { for (const ext of ['.journal', '.mp4']) { try { await dir.removeEntry(n + ext); } catch {} } }
+
+    // journal → MP4
+    async function build(n) {
+      const src = await (await dir.getFileHandle(n + '.journal')).createSyncAccessHandle();
+      let onDisk = true, blob = null;
+      try {
+        const size = await src.getSize(), recs = [], head = new Uint8Array(HEAD), hv = new DataView(head.buffer);
+        const read = (at, len) => { const b = new Uint8Array(len); if (src.read(b, { at }) !== len) throw new Error('short read'); return b; };
+        const json = (r) => JSON.parse(dec.decode(read(r.at, r.len)));
+        let p = 0, info = null, vmeta = null, ameta = null, nv = 0, na = 0;
+        while (p + HEAD <= size) {
+          if (src.read(head, { at: p }) !== HEAD || head[0] !== 0xA5) break;
+          const r = { type: head[1], key: head[2] === 1, len: hv.getUint32(4), ts: hv.getFloat64(8), dur: hv.getFloat64(16), at: p + HEAD };
+          if (r.at + r.len > size) break; // last record was cut off
+          if (r.type === INFO) info = json(r);
+          else if (r.type === VMETA) vmeta = vmeta || json(r);
+          else if (r.type === AMETA) ameta = ameta || json(r);
+          else if (r.type === VIDEO) { if (nv || r.key) { nv++; recs.push(r); } }
+          else if (r.type === AUDIO) { na++; recs.push(r); }
+          p = r.at + r.len;
+        }
+        if (!info || !vmeta || !nv) throw new Error('empty');
+        const meta = (m) => ({ decoderConfig: { ...m, description: m.description && new Uint8Array(m.description) } });
+        const hasAudio = !!(na && ameta);
+        const mux = (onData) => {
+          const muxer = new Mp4Muxer.Muxer({
+            target: new Mp4Muxer.StreamTarget({ onData, chunked: true, chunkSize: 4 * 1024 * 1024 }),
+            video: { codec: 'avc', width: info.w, height: info.h, frameRate: 30 },
+            ...(hasAudio ? { audio: { codec: 'aac', numberOfChannels: 1, sampleRate: info.sr } } : {}),
+            fastStart: false, firstTimestampBehavior: 'offset',
+          });
+          let v0 = true, a0 = true;
+          for (const r of recs) {
+            if (r.type === VIDEO) { muxer.addVideoChunkRaw(read(r.at, r.len), r.key ? 'key' : 'delta', r.ts, r.dur, v0 ? meta(vmeta) : undefined); v0 = false; }
+            else if (hasAudio) { muxer.addAudioChunkRaw(read(r.at, r.len), 'key', r.ts, r.dur, a0 ? meta(ameta) : undefined); a0 = false; }
+          }
+          muxer.finalize();
+        };
+        let out = null;
+        try {
+          out = await (await dir.getFileHandle(n + '.mp4', { create: true })).createSyncAccessHandle();
+          await out.truncate(0);
+          mux((d, at) => { if (out.write(d, { at }) !== d.length) throw new Error('disk full'); });
+          await out.flush(); await out.close();
+        } catch (e) { // no room for a second copy: build it in memory and keep the journal
+          try { out && await out.close(); } catch {}
+          try { await dir.removeEntry(n + '.mp4'); } catch {}
+          const sink = makeSink(); mux(sink.write); blob = sink.blob('video/mp4'); onDisk = false;
+        }
+        var result = { frames: nv, audio: na, blob };
+      } finally { await src.close(); }
+      if (onDisk) { try { await dir.removeEntry(n + '.journal'); } catch {} }
+      return result;
+    }
+
+    const ops = {
+      async list() {
+        const found = {};
+        for await (const [file] of dir.entries()) {
+          const m = /^(rec-\d+)\.(journal|mp4)$/.exec(file);
+          if (m) (found[m[1]] = found[m[1]] || { name: m[1] })[m[2]] = true;
+        }
+        return Object.values(found);
+      },
+      async open(m) {
+        await closeJournal();
+        name = m.name; pos = 0; dead = false; lastFlush = Date.now();
+        j = await (await dir.getFileHandle(name + '.journal', { create: true })).createSyncAccessHandle();
+        putJson(INFO, m.info);
+        await j.flush();
+      },
+      async chunk(m) {
+        if (dead || !j) return;
+        try {
+          if (m.cfg) putJson(m.video ? VMETA : AMETA, m.cfg);
+          put(m.video ? VIDEO : AUDIO, m.key, m.ts, m.dur, new Uint8Array(m.data));
+          if (Date.now() - lastFlush > 2000) { lastFlush = Date.now(); await j.flush(); }
+        } catch (e) { dead = true; throw e; } // a gap would break every later frame, so stop writing here
+      },
+      async finish() { const n = name; await closeJournal(); return build(n); },
+      build: (m) => build(m.name),
+      async remove(m) { if (m.name === name) await closeJournal(); await remove(m.name); },
+    };
+    onmessage = (e) => {
+      const m = e.data;
+      queue = queue.then(async () => {
+        try {
+          dir = dir || await navigator.storage.getDirectory();
+          const value = await ops[m.op](m);
+          if (m.id) postMessage({ id: m.id, value });
+        } catch (err) { postMessage({ id: m.id || 0, error: String(err && err.message || err) }); }
+      });
+    };
+  }
+
+  const disk = (() => {
+    const ok = !!(navigator.storage && navigator.storage.getDirectory && window.Worker && window.Mp4Muxer);
+    let w = null, seq = 0, broken = false; const waiting = new Map();
+    const api = { ok, onError: null, call, send, file };
+    function boot() {
+      const lib = document.querySelector('script[src*="mp4-muxer"]').src;
+      w = new Worker(URL.createObjectURL(new Blob([`(${storageWorker})(${JSON.stringify(lib)},${makeSink})`], { type: 'text/javascript' })));
+      w.onmessage = ({ data: m }) => {
+        const p = waiting.get(m.id);
+        if (p) { waiting.delete(m.id); m.error ? p.rej(new Error(m.error)) : p.res(m.value); }
+        else if (m.error && api.onError) api.onError(m.error);
+      };
+      w.onerror = (e) => {
+        broken = true;
+        for (const p of waiting.values()) p.rej(new Error('storage worker failed: ' + (e.message || '')));
+        waiting.clear(); if (api.onError) api.onError('worker');
+      };
+    }
+    function call(op, args) {
+      if (!ok || broken) return Promise.reject(new Error('no disk storage'));
+      if (!w) boot();
+      return new Promise((res, rej) => { const id = ++seq; waiting.set(id, { res, rej }); w.postMessage({ id, op, ...args }); });
+    }
+    function send(op, args, transfer) { if (w && !broken) w.postMessage({ op, ...args }, transfer); }
+    async function file(name) {
+      const f = await (await (await navigator.storage.getDirectory()).getFileHandle(name + '.mp4')).getFile();
+      return f.type === 'video/mp4' ? f : f.slice(0, f.size, 'video/mp4');
+    }
+    return api;
+  })();
+
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+  async function diskOutput(info, onFail) {
+    const name = 'rec-' + Date.now();
+    await Promise.race([disk.call('open', { name, info }), sleep(3000).then(() => { throw new Error('storage timeout'); })]);
+    disk.onError = onFail;
+    const push = (video) => (c, m) => {
+      const data = new ArrayBuffer(c.byteLength); c.copyTo(data);
+      const d = m && m.decoderConfig; let cfg = null;
+      if (d) {
+        const cs = d.colorSpace, x = d.description;
+        cfg = { codec: d.codec, codedWidth: d.codedWidth, codedHeight: d.codedHeight, sampleRate: d.sampleRate, numberOfChannels: d.numberOfChannels,
+          description: x ? Array.from(ArrayBuffer.isView(x) ? new Uint8Array(x.buffer, x.byteOffset, x.byteLength) : new Uint8Array(x)) : undefined,
+          colorSpace: cs ? { primaries: cs.primaries, transfer: cs.transfer, matrix: cs.matrix, fullRange: cs.fullRange } : undefined };
+      }
+      disk.send('chunk', { video, key: c.type === 'key', ts: c.timestamp, dur: c.duration || 0, cfg, data }, [data]);
+    };
+    return {
+      id: name, video: push(true), audio: push(false),
+      async finish() { const r = await disk.call('finish'); disk.onError = null; return r.blob || disk.file(name); },
+    };
+  }
+
+  function memoryOutput({ w, h, sr }) {
+    const sink = makeSink();
+    const muxer = new Mp4Muxer.Muxer({
+      target: new Mp4Muxer.StreamTarget({ onData: (d, p) => sink.write(d, p), chunked: true, chunkSize: 4 * 1024 * 1024 }),
+      video: { codec: 'avc', width: w, height: h, frameRate: 30 },
+      audio: { codec: 'aac', numberOfChannels: 1, sampleRate: sr },
+      fastStart: false,
+      firstTimestampBehavior: 'offset',
+    });
+    return {
+      id: null, video: (c, m) => muxer.addVideoChunk(c, m), audio: (c, m) => muxer.addAudioChunk(c, m),
+      async finish() { muxer.finalize(); return sink.blob('video/mp4'); },
+    };
+  }
+
   const WORKLET = 'class Cap extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor("cap",Cap);';
 
   async function prepareAudio(actx) {
@@ -569,7 +808,7 @@ void main(){
     return new Uint8Array([(2 << 3) | (idx >> 1), ((idx & 1) << 7) | (ch << 3)]);
   }
 
-  async function startCfr(actx) {
+  async function startCfr(actx, onProblem) {
     let w = cam.videoWidth, h = cam.videoHeight;
     if (!w || !h) throw new Error('no video size');
     const k = Math.min(1, 1920 / Math.max(w, h));
@@ -581,29 +820,28 @@ void main(){
     const acfg = { codec: 'mp4a.40.2', sampleRate: sr, numberOfChannels: 1, bitrate: 128000, aac: { format: 'aac' } };
     if (!(await AudioEncoder.isConfigSupported(acfg)).supported) throw new Error('audio config unsupported');
 
-    const sink = makeSink();
-    const muxer = new Mp4Muxer.Muxer({
-      target: new Mp4Muxer.StreamTarget({ onData: (d, p) => sink.write(d, p), chunked: true, chunkSize: 4 * 1024 * 1024 }),
-      video: { codec: 'avc', width: w, height: h, frameRate: 30 },
-      audio: { codec: 'aac', numberOfChannels: 1, sampleRate: sr },
-      fastStart: false,
-      firstTimestampBehavior: 'offset',
-    });
-    let failed = null;
-    const venc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: (e) => failed = e });
+    let failed = null, over = false;
+    const problem = (why) => { if (!over) { over = true; setTimeout(() => onProblem(why), 0); } };
+    let out = null;
+    if (disk.ok) {
+      try { out = await diskOutput({ w, h, sr }, () => problem('手機空間可能不夠了')); }
+      catch (e) { console.warn('disk storage unavailable, recording in memory', e); }
+    }
+    if (!out) out = memoryOutput({ w, h, sr });
+    const venc = new VideoEncoder({ output: (c, m) => out.video(c, m), error: (e) => { failed = e; problem('錄影元件出錯'); } });
     venc.configure(vcfg);
     // Safari hands back a whole ES_Descriptor as the AAC "description"; players then can't decode the track.
     // Always write a plain 2-byte AudioSpecificConfig (AAC-LC, mono) instead.
     const asc = makeAsc(sr, 1);
     const aenc = new AudioEncoder({ output: (c, m) => {
       if (m && m.decoderConfig) m = { ...m, decoderConfig: { ...m.decoderConfig, description: asc } };
-      muxer.addAudioChunk(c, m); diagChunks++;
-    }, error: (e) => failed = e });
+      out.audio(c, m); diagChunks++;
+    }, error: (e) => { diag.err = String(e && e.message || e); problem('收音元件出錯'); } });
     let diagChunks = 0;
     aenc.configure(acfg);
 
     // Audio: mic → worklet (or ScriptProcessor fallback) → AAC, timestamps from the sample count
-    const diag = { captured: 0, chunks: 0, path: 'worklet', state: actx.state, err: '', peak: 0 };
+    const diag = { captured: 0, chunks: 0, path: 'worklet', state: actx.state, err: '', peak: 0, disk: !!out.id };
     const keepAlive = () => { if (actx.state !== 'running' && actx.state !== 'closed') actx.resume().catch(() => {}); };
     actx.onstatechange = () => { diag.state = actx.state; keepAlive(); };
     keepAlive();
@@ -611,7 +849,7 @@ void main(){
     if (!micTrack) throw new Error('no mic track');
     const src = actx.createMediaStreamSource(new MediaStream([micTrack]));
     const mute = actx.createGain(); mute.gain.value = 0; mute.connect(actx.destination);
-    let samples = 0, pend = [], pendLen = 0, gotAudio = false, node = null, sp = null;
+    let samples = 0, pend = [], pendLen = 0, gotAudio = false, quiet = 0, node = null, sp = null;
     function flushAudio() {
       if (!pendLen) return;
       const buf = new Float32Array(pendLen); let o = 0;
@@ -622,7 +860,7 @@ void main(){
       ad.close();
       samples += pendLen; diag.captured = samples / sr; pend = []; pendLen = 0;
     }
-    function onPcm(f32) { gotAudio = true; for (let i = 0; i < f32.length; i += 16) { const v = Math.abs(f32[i]); if (v > diag.peak) diag.peak = v; } pend.push(f32); pendLen += f32.length; if (pendLen >= 2048) flushAudio(); }
+    function onPcm(f32) { gotAudio = true; quiet = 0; for (let i = 0; i < f32.length; i += 16) { const v = Math.abs(f32[i]); if (v > diag.peak) diag.peak = v; } pend.push(f32); pendLen += f32.length; if (pendLen >= 2048) flushAudio(); }
     function useScriptProcessor() {
       if (sp) return;
       try { node && (node.port.onmessage = null, src.disconnect(node), node.disconnect()); } catch {}
@@ -643,8 +881,10 @@ void main(){
     if (glr && glr.ready) glr.driven = true;
     const t0 = performance.now(); let n = 0;
     function pump() {
+      if (failed || venc.state !== 'configured') return;
       const target = Math.floor((performance.now() - t0) * 30 / 1000) + 1;
       if (n >= target) return;
+      if (n && target - n > 90) { problem('錄影停頓太久'); return; } // was suspended: don't pad 3+ s with a frozen frame
       const src = frameSource();
       if (src === view) glr.drawNow();
       ctx.drawImage(src, 0, 0, w, h);
@@ -655,28 +895,42 @@ void main(){
     }
     pump();
     const iv = setInterval(pump, 8);
+    // No samples for ~3 s means the mic was taken away (a call, another app)
+    const micWatch = setInterval(() => {
+      if (micTrack.readyState === 'ended') return problem('麥克風被中斷');
+      if (++quiet !== 6) return;
+      if (gotAudio) problem('麥克風被中斷'); else toast('收不到麥克風的聲音，請檢查一下');
+    }, 500);
+    // flush(), but give up when the encoder makes no progress (iOS can kill it in the background)
+    async function drain(e) {
+      if (e.state !== 'configured') return;
+      let done = false, seen = -1;
+      const f = e.flush().catch(() => {}).then(() => { done = true; });
+      while (!done) { await Promise.race([f, sleep(3000)]); if (e.encodeQueueSize === seen) break; seen = e.encodeQueueSize; }
+    }
 
     return {
       mode: 'cfr',
-      async stop() {
-        clearInterval(iv); pump();
+      id: out.id,
+      async stop(interrupted) {
+        over = true;
+        clearInterval(iv); clearInterval(micWatch); if (!interrupted) pump();
         if (glr) glr.driven = false;
         clearTimeout(audioWatch);
         if (node) node.port.onmessage = null;
         if (sp) sp.onaudioprocess = null;
-        flushAudio();
+        if (aenc.state === 'configured') flushAudio();
         try { src.disconnect(); node && node.disconnect(); sp && sp.disconnect(); mute.disconnect(); } catch {}
-        await venc.flush(); await aenc.flush();
-        muxer.finalize();
-        venc.close(); aenc.close(); actx.close().catch(() => {});
-        if (failed) throw failed;
+        await drain(venc); await drain(aenc);
+        for (const e of [venc, aenc]) { try { if (e.state !== 'closed') e.close(); } catch {} }
+        actx.onstatechange = null; actx.close().catch(() => {});
         diag.chunks = diagChunks;
-        return { blob: sink.blob('video/mp4'), ext: 'mp4', diag };
+        return { blob: await out.finish(), ext: 'mp4', diag };
       }
     };
   }
 
-  function startMediaRecorder() {
+  function startMediaRecorder(onProblem) {
     if (!window.MediaRecorder) throw new Error('no MediaRecorder');
     const types = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
     const type = types.find(t => MediaRecorder.isTypeSupported?.(t)) || '';
@@ -687,68 +941,105 @@ void main(){
     catch { rec = new MediaRecorder(src); }
     const chunks = [];
     rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    let stopping = false;
+    const ended = new Promise(r => { rec.onstop = r; });
+    ended.then(() => { if (!stopping) onProblem('錄影被中斷'); });
     rec.start(1000);
     return {
-      mode: 'mr',
-      stop: () => new Promise((resolve) => {
-        rec.onstop = () => {
-          const mt = rec.mimeType || type || 'video/mp4';
-          resolve({ blob: new Blob(chunks, { type: mt }), ext: mt.includes('mp4') ? 'mp4' : 'webm' });
-        };
-        rec.stop();
-      })
+      mode: 'mr', id: null,
+      async stop() {
+        stopping = true;
+        if (rec.state !== 'inactive') rec.stop();
+        await ended;
+        const mt = rec.mimeType || type || 'video/mp4';
+        return { blob: new Blob(chunks, { type: mt }), ext: mt.includes('mp4') ? 'mp4' : 'webm' };
+      }
     };
   }
 
-  async function countdown() {
+  async function countdown(note) {
     if (!s.countdown) return;
-    const c = $('count'); c.hidden = false;
-    for (let i = 3; i > 0; i--) { c.textContent = i; await new Promise(r => setTimeout(r, 1000)); }
+    const c = $('count'); c.dataset.note = note; c.hidden = false;
+    for (let i = 3; i > 0; i--) { c.textContent = i; await sleep(1000); }
     c.hidden = true;
   }
 
+  const cameraOk = () => !!stream && stream.active && stream.getTracks().every(t => t.readyState === 'live');
+
+  // Phone calls and other apps take the camera or mic away by ending or muting the track
+  function watchTracks(onProblem) {
+    let on = true; const undo = [];
+    for (const t of stream.getTracks()) {
+      const lost = () => { if (on) onProblem(t.kind === 'audio' ? '麥克風被中斷' : '鏡頭被中斷'); };
+      const muted = () => setTimeout(() => { if (t.muted) lost(); }, 1000);
+      t.addEventListener('ended', lost); t.addEventListener('mute', muted);
+      undo.push(() => { t.removeEventListener('ended', lost); t.removeEventListener('mute', muted); });
+    }
+    return () => { on = false; undo.forEach(f => f()); };
+  }
+
+  let leftScreen = false, unwatch = null, segStart = 0;
   async function startRec() {
+    if (starting || recording || take) return;
     if (!stream) { toast('相機還沒準備好'); return; }
     // AudioContext must be created inside the tap
     let actx = null;
     if (s.cfr && 'AudioContext' in window) { try { actx = new AudioContext(); actx.resume().catch(() => {}); } catch { actx = null; } }
+    const cancel = (why) => {
+      if (actx && actx.state !== 'closed') actx.close().catch(() => {});
+      starting = false; $('recBtn').disabled = false; $('count').hidden = true; setRunning(false); updateTopBtn(); toast(why);
+    };
+    starting = true; leftScreen = false;
     $('recBtn').disabled = true;
-    scroller.scrollTop = 0; setRunning(false);
+    if (pastEnd()) goToChar(0);
+    setRunning(false); updateTopBtn();
+    if (!cameraOk()) { await startCamera(); if (!cameraOk()) return cancel('相機還沒準備好'); }
     const cfrOk = actx && await CFR_SUPPORTED;
     if (cfrOk) { try { await actx.resume(); } catch {} try { await prepareAudio(actx); } catch (e) { console.warn(e); } }
-    await countdown();
+    await countdown(scroller.scrollTop > 4 ? '從目前的位置開始' : '');
+    if (leftScreen || !cameraOk()) return cancel('剛才離開了畫面，請再按一次錄影');
+    segStart = currentChar();
     session = null;
+    const onProblem = (why) => stopRec(why);
     if (cfrOk) {
-      try { session = await startCfr(actx); }
+      try { session = await startCfr(actx, onProblem); }
       catch (e) { console.warn('CFR failed, falling back', e); toast('改用一般錄影模式'); }
     } else if (actx) { actx.close().catch(() => {}); }
     if (!session) {
-      try { session = startMediaRecorder(); }
-      catch { toast('這個瀏覽器不支援錄影'); $('recBtn').disabled = false; return; }
+      try { session = startMediaRecorder(onProblem); }
+      catch { return cancel('這個瀏覽器不支援錄影'); }
     }
-    recording = true; recStart = Date.now();
+    unwatch = watchTracks(onProblem);
+    recording = true; starting = false; recStart = Date.now(); updateTopBtn();
     $('recBtn').disabled = false; $('recBtn').classList.add('on'); $('recBtn').setAttribute('aria-label', '停止錄影');
     $('recTime').hidden = false; updateTime(); timer = setInterval(updateTime, 500);
     $('editBtn').disabled = $('flipBtn').disabled = $('beautyBtn').disabled = true;
     setRunning(true);
     wakeLock();
+    if (leftScreen) stopRec('錄影時離開了畫面');
   }
 
-  async function stopRec() {
+  // why: set when something other than the user stopped the recording
+  async function stopRec(why) {
     if (!session || !recording) return;
     recording = false; setRunning(false);
-    clearInterval(timer); $('recTime').hidden = true;
+    if (unwatch) { unwatch(); unwatch = null; }
+    clearInterval(timer); $('recTime').textContent = '存檔中…';
     $('recBtn').classList.remove('on'); $('recBtn').setAttribute('aria-label', '開始錄影');
     $('recBtn').disabled = true;
     const s0 = session; session = null;
     try {
-      const { blob, ext, diag } = await s0.stop();
-      lastExt = ext; showResult(blob, s0.mode, diag);
+      const { blob, ext, diag } = await s0.stop(!!why);
+      if (!blob.size) throw new Error('empty recording');
+      lastExt = ext;
+      take = { id: s0.id, saved: false, from: segStart };
+      showResult(blob, { mode: s0.mode, diag, note: why ? `${why}，錄影已自動停止，前面錄到的部分有保留下來。` : '' });
     } catch (e) {
-      console.error(e); toast('存檔失敗，請再錄一次');
+      console.error(e); toast(s0.id ? '存檔沒完成，重新整理網頁會再幫你找回來' : '存檔失敗，請再錄一次');
     }
-    $('recBtn').disabled = false;
+    $('recTime').hidden = true; $('recBtn').disabled = false;
     $('editBtn').disabled = $('flipBtn').disabled = $('beautyBtn').disabled = false;
+    updateTopBtn();
   }
 
   function updateTime() {
@@ -759,37 +1050,108 @@ void main(){
     const d = new Date(), p = (n) => String(n).padStart(2, '0');
     return `提詞錄影_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${lastExt}`;
   }
-  let lastUrl = '';
-  function showResult(blob, mode, diag) {
+  let lastUrl = '', take = null; // take: the recording on the result sheet {id, saved, from}
+  function showResult(blob, { mode, diag, note, title }) {
     lastBlob = blob;
     if (lastUrl) URL.revokeObjectURL(lastUrl);
     lastUrl = URL.createObjectURL(lastBlob);
     $('playback').src = lastUrl;
+    $('resultTitle').textContent = title || '錄好了';
     $('resultInfo').textContent = (lastBlob.size / 1048576).toFixed(1) + ' MB・' + (mode === 'cfr' ? '剪輯友善 30fps' : '一般模式');
+    $('resultNote').textContent = note || ''; $('resultNote').hidden = !note;
     const d = $('diag');
     if (diag) {
-      d.textContent = `${VERSION}・聲音 ${diag.captured.toFixed(1)} 秒・${diag.chunks} 段・音量 ${Math.round(diag.peak * 100)}%・${diag.path}・${diag.state}${diag.err ? '・' + diag.err : ''}`;
+      d.textContent = `${VERSION}・聲音 ${diag.captured.toFixed(1)} 秒・${diag.chunks} 段・音量 ${Math.round(diag.peak * 100)}%・${diag.path}・${diag.state}・${diag.disk ? '邊錄邊存' : '記憶體'}${diag.err ? '・' + diag.err : ''}`;
       d.hidden = false;
     } else d.hidden = true;
+    updateResultButtons();
     $('result').hidden = false;
+  }
+  // If the browser can't play the file straight from its storage, use a copy in memory (also for saving)
+  $('playback').addEventListener('error', async () => {
+    if (!take || !take.id || take.copied || !lastBlob) return;
+    const t = take; t.copied = true;
+    try {
+      const copy = new Blob([await lastBlob.arrayBuffer()], { type: 'video/mp4' });
+      if (take !== t) return;
+      lastBlob = copy; URL.revokeObjectURL(lastUrl); lastUrl = URL.createObjectURL(copy); $('playback').src = lastUrl;
+    } catch (e) { console.warn(e); }
+  });
+
+  let armed = 0;
+  function updateResultButtons() {
+    clearTimeout(armed); armed = 0;
+    const b = $('discardBtn'), saved = !!(take && take.saved);
+    b.textContent = !saved ? (take && take.from === null ? '刪除影片' : '刪除重錄') : pastEnd() || take.from === null ? '完成' : '繼續錄下一段';
+    b.className = saved ? 'primary' : 'ghost'; $('saveBtn').className = saved ? 'ghost' : 'primary';
+  }
+  function markSaved() {
+    if (!take) return;
+    take.saved = true;
+    if (take.id) store.set('savedIds', [...store.get('savedIds', []), take.id].slice(-30));
+    updateResultButtons();
+  }
+  async function leaveResult() {
+    const t = take; if (!t) return;
+    if (!t.saved && !armed) { // deleting needs a second tap
+      const b = $('discardBtn'); b.textContent = '再按一次刪除'; b.className = 'danger';
+      armed = setTimeout(updateResultButtons, 3500); return;
+    }
+    clearTimeout(armed); armed = 0; take = null;
+    $('result').hidden = true;
+    const v = $('playback'); v.pause(); v.removeAttribute('src'); v.load(); lastBlob = null;
+    if (t.from !== null) { // saved: stay here for the next part; deleted: back to where this one began
+      if (!t.saved) goToChar(t.from); else if (pastEnd()) goToChar(0);
+    }
+    setRunning(false); updateTopBtn();
+    if (t.id && !t.saved) await disk.call('remove', { name: t.id }).catch(() => {});
+    if (t.id && t.saved) setTimeout(() => disk.call('remove', { name: t.id }).catch(() => {}), 60000); // a download may still be reading it
+    recover();
+  }
+
+  // Recordings left in storage: the page was closed or crashed before they were saved
+  async function recover(atLoad) {
+    if (!disk.ok) return;
+    let items; try { items = await disk.call('list'); } catch { return; }
+    const done = store.get('savedIds', []);
+    for (const it of items.sort((a, b) => a.name < b.name ? -1 : 1)) {
+      if (done.includes(it.name)) { if (atLoad) disk.call('remove', { name: it.name }).catch(() => {}); continue; }
+      if (recording || starting || take) return;
+      $('recBtn').disabled = true;
+      try {
+        const r = it.journal ? await disk.call('build', { name: it.name }) : null;
+        const blob = (r && r.blob) || await disk.file(it.name);
+        const when = new Date(+it.name.slice(4)), p = (n) => String(n).padStart(2, '0');
+        take = { id: it.name, saved: false, from: null }; lastExt = 'mp4';
+        showResult(blob, { mode: 'cfr', title: '找回上次的錄影',
+          note: `${when.getMonth() + 1}/${when.getDate()} ${p(when.getHours())}:${p(when.getMinutes())} 錄的影片還沒儲存，網頁就關掉了。已經幫你保留下來，可以先看看再決定要不要存。` });
+        return;
+      } catch (e) {
+        console.warn('recover', it.name, e);
+        if (e.message === 'empty') disk.call('remove', { name: it.name }).catch(() => {}); // nothing usable in it
+      } finally { $('recBtn').disabled = false; }
+    }
   }
   async function saveVideo() {
     if (!lastBlob) return;
     const name = fileName();
     const file = new File([lastBlob], name, { type: lastBlob.type });
     if (navigator.canShare?.({ files: [file] })) {
-      try { await navigator.share({ files: [file] }); return; }
+      try { await navigator.share({ files: [file] }); markSaved(); return; }
       catch (e) { if (e.name === 'AbortError') return; }
     }
     const a = document.createElement('a'); a.href = lastUrl; a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
-    toast('已下載影片');
+    toast('已下載影片'); markSaved();
   }
 
   // ---------- Wake lock ----------
   let lock = null;
   async function wakeLock() { try { lock = await navigator.wakeLock?.request('screen'); } catch {} }
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { wakeLock(); if (!stream?.active) startCamera(); } });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { leftScreen = true; stopRec('錄影時離開了畫面'); return; }
+    wakeLock(); if (!starting && !cameraOk()) startCamera();
+  });
 
   // ---------- UI wiring ----------
   function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 1800); }
@@ -798,8 +1160,13 @@ void main(){
   $('faster').onclick = () => setSpeed(s.speed + 1);
   $('flipBtn').onclick = () => { s.facing = s.facing === 'user' ? 'environment' : 'user'; store.set('facing', s.facing); startCamera(); };
   $('editBtn').onclick = () => { setRunning(false); $('settings').hidden = false; };
-  $('settingsDone').onclick = () => { $('settings').hidden = true; renderText(); scroller.scrollTop = 0; };
-  $('discardBtn').onclick = () => { $('result').hidden = true; $('playback').removeAttribute('src'); lastBlob = null; scroller.scrollTop = 0; setRunning(false); };
+  let shown = s.script;
+  $('settingsDone').onclick = () => { // a changed script starts over; otherwise keep the place
+    $('settings').hidden = true;
+    if (shown !== s.script) { shown = s.script; renderText(); goToChar(0); setRunning(false); updateTopBtn(); }
+  };
+  $('topBtn').onclick = () => { goToChar(0); setRunning(false); updateTopBtn(); };
+  $('discardBtn').onclick = leaveResult;
   $('saveBtn').onclick = saveVideo;
 
   const script = $('script');
@@ -842,7 +1209,7 @@ void main(){
 
   // Keyboard / Bluetooth remote
   document.addEventListener('keydown', (e) => {
-    if (e.target === script) return;
+    if (e.target === script || document.querySelector('.sheet:not([hidden])')) return;
     const nudge = s.fs * 1.5 * 2;
     switch (e.key) {
       case ' ': case 'Enter': e.preventDefault(); toggleRun(); break;
@@ -850,12 +1217,12 @@ void main(){
       case 'ArrowDown': e.preventDefault(); setSpeed(s.speed - 1); break;
       case 'ArrowLeft': case 'PageUp': e.preventDefault(); scroller.scrollTop -= nudge; break;
       case 'ArrowRight': case 'PageDown': e.preventDefault(); scroller.scrollTop += nudge; break;
-      case 'r': case 'R': recording ? stopRec() : startRec(); break;
+      case 'r': case 'R': $('recBtn').click(); break;
     }
   });
 
   $('ver').textContent = '版本 ' + VERSION;
-  renderText(); applyStyle(); startCamera();
+  renderText(); applyStyle(); startCamera(); recover(true);
 })();
 </script>
 </body>
